@@ -1,11 +1,16 @@
 import os
+import openmeteo_requests
+import pandas as pd
 import requests
+import requests_cache
 from datetime import datetime
 from datetime import timedelta
 from geopy.geocoders import Nominatim
 from google import genai
 from google.genai import types
 from google.genai.types import GenerateContentConfig
+from retry_requests import retry
+
 
 api_key = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=api_key)
@@ -20,20 +25,76 @@ def get_weather_forecast(location, date):
     try:
         location_data = geolocator.geocode(location)
         if location_data:
-            api_url = (f"https://api.open-meteo.com/v1/forecast?latitude={location_data.latitude}"
-                       f"&longitude={location_data.longitude}&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,rain_sum&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover"
-                       f"&start_date={date}&end_date={date}")
-            response = requests.get(api_url)
-            response.raise_for_status()
-            data = response.json()
-            hourly_data = data.get("hourly", {})
-            return {time: temp for time, temp in zip(hourly_data.get("time", []), hourly_data.get("temperature_2m", []))}
+          # Setup the Open-Meteo API client with cache and retry on error
+          cache_session = requests_cache.CachedSession('.cache', expire_after = 3600)
+          retry_session = retry(cache_session, retries = 5, backoff_factor = 0.2)
+          openmeteo = openmeteo_requests.Client(session = retry_session)
+
+          # Make sure all required weather variables are listed here
+          # The order of variables in hourly or daily is important to assign them correctly below
+          url = "https://api.open-meteo.com/v1/forecast"
+          params = {
+            "latitude": location_data.latitude,
+            "longitude": location_data.longitude,
+            "daily": ["temperature_2m_max", "temperature_2m_min", "rain_sum"],
+            "hourly": ["temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "visibility", "cloud_cover"],
+            "start_date": date,
+            "end_date": date,
+          }
+          responses = openmeteo.weather_api(url, params=params)
+
+          # Process first location. Add a for-loop for multiple locations or weather models
+          response = responses[0]
+
+          # Process hourly data. The order of variables needs to be the same as requested.
+          hourly = response.Hourly()
+          hourly_temperature_2m = hourly.Variables(0).ValuesAsNumpy()
+          hourly_precipitation_probability = hourly.Variables(1).ValuesAsNumpy()
+          hourly_precipitation = hourly.Variables(2).ValuesAsNumpy()
+          hourly_wind_speed_10m = hourly.Variables(3).ValuesAsNumpy()
+          hourly_visibility = hourly.Variables(4).ValuesAsNumpy()
+          hourly_cloud_cover = hourly.Variables(5).ValuesAsNumpy()
+
+          hourly_data = {"date": pd.date_range(
+            start = pd.to_datetime(hourly.Time(), unit = "s", utc = True),
+            end = pd.to_datetime(hourly.TimeEnd(), unit = "s", utc = True),
+            freq = pd.Timedelta(seconds = hourly.Interval()),
+            inclusive = "left"
+          )}
+
+          hourly_data["temperature_2m"] = hourly_temperature_2m
+          hourly_data["precipitation_probability"] = hourly_precipitation_probability
+          hourly_data["precipitation"] = hourly_precipitation
+          hourly_data["wind_speed_10m"] = hourly_wind_speed_10m
+          hourly_data["visibility"] = hourly_visibility
+          hourly_data["cloud_cover"] = hourly_cloud_cover
+
+          hourly_dataframe = pd.DataFrame(data = hourly_data)
+
+          # Process daily data. The order of variables needs to be the same as requested.
+          daily = response.Daily()
+          daily_temperature_2m_max = daily.Variables(0).ValuesAsNumpy()
+          daily_temperature_2m_min = daily.Variables(1).ValuesAsNumpy()
+          daily_rain_sum = daily.Variables(2).ValuesAsNumpy()
+
+          daily_data = {"date": pd.date_range(
+            start = pd.to_datetime(daily.Time(), unit = "s", utc = True),
+            end = pd.to_datetime(daily.TimeEnd(), unit = "s", utc = True),
+            freq = pd.Timedelta(seconds = daily.Interval()),
+            inclusive = "left"
+          )}
+
+          daily_data["temperature_2m_max"] = daily_temperature_2m_max
+          daily_data["temperature_2m_min"] = daily_temperature_2m_min
+          daily_data["rain_sum"] = daily_rain_sum
+
+          daily_dataframe = pd.DataFrame(data = daily_data)
+          return {"Daily data csv:": daily_dataframe.to_csv(), "Hourly data csv:": hourly_dataframe.to_csv()}
         else:
             return {"error": f"Location '{location}' not found"}
     except Exception as e:
         return {"error": str(e)}
 
-# --- NEW: Atomic Functions for Date Calculation ---
 def get_current_date():
     """Returns current date in 'YYYY-MM-DD' format. Use this for queries about 'today'."""
     print("--- Executing get_current_date() ---")
@@ -63,10 +124,9 @@ weather_function = {
     }
 }
 
-# --- REVISED: Declarations for the Atomic Date Functions ---
 current_date_function = {
     "name": "get_current_date",
-    "description": "Use to get the current date in 'YYYY-MM-DD' format when the user asks about 'today'.",
+    "description": "Returns current date in 'YYYY-MM-DD' format. Use it when the user asks about 'today', 'now', 'currently' etc. Current date could be used as a base to calculate any date in the future.",
     "parameters": {"type": "object", "properties": {}}
 }
 
@@ -95,7 +155,8 @@ def call_function(function_name, **kwargs):
   return functions[function_name](**kwargs)
 
 config = GenerateContentConfig(
-  system_instruction="",
+  temperature=0.0,
+  system_instruction="Act as helpful weather assistant. Make use of functions declared in tools to give educated answers. Do not ask the user for information that could be obtained using functions defined in tools. Don't ask the user for permission to use the functions. Respond in natural language and full sentences. Only answere questions on weather, end conversations on any other topic immiedetly.",
   tools=[{"function_declarations": [
     weather_function,
     current_date_function,
@@ -149,11 +210,10 @@ def function_call_loop(prompt: str) -> str:
         contents.append(types.Content(role="tool", parts=tool_response_parts))
 
 test_prompts = [
-    # "What's the weather in Łódź today?",
-    # "What's the weather forcasted for Warsaw tomorrow?",
-    # "What's the weather in Warsaw on 2025-10-15?",
-    # "Describe weather forecast for next three days in Poznań.",
-    "Is it going to rain in Wrocław tomorrow?"
+    "What's the weather in Łódź today?",
+    "What's the weather forcasted for Warsaw tomorrow?",
+    "Is it going to rain in Wrocław tomorrow?",
+    "Is it cloudy in Berlin now?",
 ]
 
 for n, prompt in enumerate(test_prompts):
