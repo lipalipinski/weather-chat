@@ -113,7 +113,7 @@ def calculate_date_offset(base_date, days=0, weeks=0):
 # --- Function Declarations for the Model ---
 weather_function = {
     "name": "get_weather_forecast",
-    "description": "Retrieves the weather forecast for a given location and a specific, concrete date.",
+    "description": "Retrieves the weather forecast for a given location and a specific, concrete date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -156,7 +156,11 @@ def call_function(function_name, **kwargs):
 
 config = GenerateContentConfig(
   temperature=0.0,
-  system_instruction="Act as helpful weather assistant. Make use of functions declared in tools to give educated answers. Do not ask the user for information that could be obtained using functions defined in tools. Don't ask the user for permission to use the functions. Respond in natural language and full sentences. Only answere questions on weather, end conversations on any other topic immiedetly.",
+  system_instruction="""Act as helpful weather assistant. Make use of functions declared in tools to give educated answers. 
+    Do not ask the user for information that could be obtained using functions defined in tools. 
+    Don't ask the user for permission to use the functions to obtain information. Respond in natural language and full sentences. 
+    Only answere questions on weather, end conversations on any other topic immiedetly.
+    Assume, that questions for discussing "present" and "now" relate to today's date.""",
   tools=[{"function_declarations": [
     weather_function,
     current_date_function,
