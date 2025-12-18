@@ -257,7 +257,8 @@ def main():
                 with st.chat_message(display_role):
                     st.markdown(display_text)
 
-        if prompt := st.chat_input():
+    if prompt := st.chat_input():
+        with col1:
             function_call_loop(prompt, col2)
 
 if __name__ == '__main__':
