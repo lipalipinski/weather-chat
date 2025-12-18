@@ -170,7 +170,7 @@ config = GenerateContentConfig(
     ]}],
   )
 
-def function_call_loop(prompt: str):
+def function_call_loop(prompt: str, status_container):
     """Handles the multi-turn conversation, now with parallel function call support."""
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -185,7 +185,7 @@ def function_call_loop(prompt: str):
     st.chat_message("user").write(prompt)
 
     while True:
-        with st.status("Calling Gemini API...", expanded=False) as status:
+        with status_container.status("Calling Gemini API...", expanded=True) as status:
             res = client.models.generate_content(
                 model=model_id,
                 config=config,
@@ -214,7 +214,7 @@ def function_call_loop(prompt: str):
                 function_name = function_call.name
                 args = dict(function_call.args)
 
-                with st.status(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`", expanded=False) as status:
+                with status_container.status(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`", expanded=True) as status:
                     tool_result = call_function(function_name, **args)
                     tool_response_parts.append(types.Part.from_function_response(
                         name=function_name,
@@ -230,32 +230,35 @@ def function_call_loop(prompt: str):
 def main():
     st.markdown("# Weather App #")
     
-    if "messages" not in st.session_state:
-        st.session_state["messages"] = []
+    col1, col2 = st.columns([2, 1])
 
-    # Display history
-    for msg in st.session_state.messages:
-        role = msg.get("role", "user")
-        if role == "tool":
-            continue # Don't display tool messages
+    with col1:
+        if "messages" not in st.session_state:
+            st.session_state["messages"] = []
 
-        display_role = "assistant"
-        if role == "user":
-            display_role = "user"
+        # Display history
+        for msg in st.session_state.messages:
+            role = msg.get("role", "user")
+            if role == "tool":
+                continue # Don't display tool messages
+
+            display_role = "assistant"
+            if role == "user":
+                display_role = "user"
+                
+            display_text = ""
+            for part in msg.get("parts", []):
+                if "text" in part and part["text"]:
+                    display_text += part["text"] + "\n"
             
-        display_text = ""
-        for part in msg.get("parts", []):
-            if "text" in part and part["text"]:
-                display_text += part["text"] + "\n"
-        
-        display_text = display_text.strip()
-        
-        if display_text:
-            with st.chat_message(display_role):
-                st.markdown(display_text)
+            display_text = display_text.strip()
+            
+            if display_text:
+                with st.chat_message(display_role):
+                    st.markdown(display_text)
 
-    if prompt := st.chat_input():
-        function_call_loop(prompt)
+        if prompt := st.chat_input():
+            function_call_loop(prompt, col2)
 
 if __name__ == '__main__':
     main()
