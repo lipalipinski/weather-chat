@@ -1,7 +1,6 @@
 import os
 import openmeteo_requests
 import pandas as pd
-import requests
 import requests_cache
 import streamlit as st
 from datetime import datetime
@@ -17,7 +16,7 @@ api_key = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=api_key)
 model_id = "gemini-2.0-flash"
 
-geolocator = Nominatim(user_agent="weather-app-gemini-atomic-tools")
+geolocator = Nominatim(user_agent="JL-weather-app")
 
 # --- Tool Functions ---
 def get_weather_forecast(location, start_date, end_date):
@@ -186,12 +185,13 @@ def function_call_loop(prompt: str):
     st.chat_message("user").write(prompt)
 
     while True:
-        with st.spinner("Calling Gemini API..."):
+        with st.status("Calling Gemini API...", expanded=False) as status:
             res = client.models.generate_content(
                 model=model_id,
                 config=config,
                 contents=contents
             )
+            status.update(label="API call successful.", state="complete")
         
         model_response_content = res.candidates[0].content
         st.session_state.messages.append(model_response_content.model_dump(exclude_none=True))
@@ -214,12 +214,13 @@ def function_call_loop(prompt: str):
                 function_name = function_call.name
                 args = dict(function_call.args)
 
-                with st.spinner(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`"):
+                with st.status(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`", expanded=False) as status:
                     tool_result = call_function(function_name, **args)
                     tool_response_parts.append(types.Part.from_function_response(
                         name=function_name,
                         response={"result": tool_result},
                     ))
+                    status.update(label=f"Tool `{function_name}` executed.", state="complete")
             
             tool_response_content = types.Content(role="tool", parts=tool_response_parts)
             st.session_state.messages.append(tool_response_content.model_dump(exclude_none=True))
