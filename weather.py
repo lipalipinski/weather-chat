@@ -235,10 +235,23 @@ def main():
     # Display history
     for msg in st.session_state.messages:
         role = msg.get("role", "user")
-        st.chat_message(role)
+        if role == "tool":
+            continue # Don't display tool messages
+
+        display_role = "assistant"
+        if role == "user":
+            display_role = "user"
+            
+        display_text = ""
         for part in msg.get("parts", []):
             if "text" in part and part["text"]:
-                st.markdown(part["text"])
+                display_text += part["text"] + "\n"
+        
+        display_text = display_text.strip()
+        
+        if display_text:
+            with st.chat_message(display_role):
+                st.markdown(display_text)
 
     if prompt := st.chat_input():
         function_call_loop(prompt)
