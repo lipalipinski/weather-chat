@@ -170,7 +170,7 @@ config = GenerateContentConfig(
     ]}],
   )
 
-def function_call_loop(prompt: str, status_container):
+def function_call_loop(prompt: str, chat_container, status_container):
     """Handles the multi-turn conversation, now with parallel function call support."""
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -182,7 +182,8 @@ def function_call_loop(prompt: str, status_container):
     user_prompt_content = types.Content(role="user", parts=[types.Part(text=prompt)])
     st.session_state.messages.append(user_prompt_content.model_dump(exclude_none=True))
     contents.append(user_prompt_content)
-    st.chat_message("user").write(prompt)
+    with chat_container:
+        st.chat_message("user").write(prompt)
 
     while True:
         with status_container.status("Calling Gemini API...", expanded=True) as status:
@@ -202,7 +203,8 @@ def function_call_loop(prompt: str, status_container):
 
         if not has_function_call:
             response_text = "".join(part.text for part in model_response_parts if part.text)
-            st.chat_message("model").markdown(response_text)
+            with chat_container:
+                st.chat_message("model").markdown(response_text)
             break
         else:
             tool_response_parts = []
@@ -258,8 +260,7 @@ def main():
                     st.markdown(display_text)
 
     if prompt := st.chat_input():
-        with col1:
-            function_call_loop(prompt, col2)
+        function_call_loop(prompt, col1, col2)
 
 if __name__ == '__main__':
     main()
