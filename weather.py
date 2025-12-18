@@ -3,6 +3,7 @@ import openmeteo_requests
 import pandas as pd
 import requests
 import requests_cache
+import streamlit as st
 from datetime import datetime
 from datetime import timedelta
 from geopy.geocoders import Nominatim
@@ -19,9 +20,9 @@ model_id = "gemini-2.0-flash"
 geolocator = Nominatim(user_agent="weather-app-gemini-atomic-tools")
 
 # --- Tool Functions ---
-def get_weather_forecast(location, date):
-    """Retrieves the hourly weather forecast for a specific location and a concrete date."""
-    print(f"--- Executing get_weather_forecast(location='{location}', date='{date}') ---")
+def get_weather_forecast(location, start_date, end_date):
+    """Retrieves the hourly weather forecast for a specific location ifrom start_date to end_date."""
+    print(f"--- Executing get_weather_forecast(location='{location}', timeframe='{start_date} - {end_date}') ---")
     try:
         location_data = geolocator.geocode(location)
         if location_data:
@@ -38,8 +39,8 @@ def get_weather_forecast(location, date):
             "longitude": location_data.longitude,
             "daily": ["temperature_2m_max", "temperature_2m_min", "rain_sum"],
             "hourly": ["temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "visibility", "cloud_cover"],
-            "start_date": date,
-            "end_date": date,
+            "start_date": start_date,
+            "end_date": end_date,
           }
           responses = openmeteo.weather_api(url, params=params)
 
@@ -48,10 +49,10 @@ def get_weather_forecast(location, date):
 
           # Process hourly data. The order of variables needs to be the same as requested.
           hourly = response.Hourly()
-          hourly_temperature_2m = hourly.Variables(0).ValuesAsNumpy()
+          hourly_temperature_2m = hourly.Variables(0).ValuesAsNumpy().round(1)
           hourly_precipitation_probability = hourly.Variables(1).ValuesAsNumpy()
-          hourly_precipitation = hourly.Variables(2).ValuesAsNumpy()
-          hourly_wind_speed_10m = hourly.Variables(3).ValuesAsNumpy()
+          hourly_precipitation = hourly.Variables(2).ValuesAsNumpy().round(1)
+          hourly_wind_speed_10m = hourly.Variables(3).ValuesAsNumpy().round(1)
           hourly_visibility = hourly.Variables(4).ValuesAsNumpy()
           hourly_cloud_cover = hourly.Variables(5).ValuesAsNumpy()
 
@@ -73,9 +74,9 @@ def get_weather_forecast(location, date):
 
           # Process daily data. The order of variables needs to be the same as requested.
           daily = response.Daily()
-          daily_temperature_2m_max = daily.Variables(0).ValuesAsNumpy()
-          daily_temperature_2m_min = daily.Variables(1).ValuesAsNumpy()
-          daily_rain_sum = daily.Variables(2).ValuesAsNumpy()
+          daily_temperature_2m_max = daily.Variables(0).ValuesAsNumpy().round(1)
+          daily_temperature_2m_min = daily.Variables(1).ValuesAsNumpy().round(1)
+          daily_rain_sum = daily.Variables(2).ValuesAsNumpy().round(1)
 
           daily_data = {"date": pd.date_range(
             start = pd.to_datetime(daily.Time(), unit = "s", utc = True),
@@ -96,7 +97,7 @@ def get_weather_forecast(location, date):
         return {"error": str(e)}
 
 def get_current_date():
-    """Returns current date in 'YYYY-MM-DD' format. Use this for queries about 'today'."""
+    """Returns current date in 'YYYY-MM-DD' format. Use this for queries about 'today', 'now', 'presently'."""
     print("--- Executing get_current_date() ---")
     return datetime.today().strftime('%Y-%m-%d')
 
@@ -113,14 +114,15 @@ def calculate_date_offset(base_date, days=0, weeks=0):
 # --- Function Declarations for the Model ---
 weather_function = {
     "name": "get_weather_forecast",
-    "description": "Retrieves the weather forecast for a given location and a specific, concrete date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover.",
+    "description": "Retrieves the weather forecast for a given location and a timeframe defined by start_date and end_date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover.",
     "parameters": {
         "type": "object",
         "properties": {
             "location": {"type": "string", "description": "The city and state, e.g., San Francisco, CA"},
-            "date": {"type": "string", "description": "The date in 'YYYY-MM-DD' format."}
+            "start_date": {"type": "string", "description": "Timeframe start date in 'YYYY-MM-DD' format."},
+            "end_date": {"type": "string", "description": "Timeframe end date in 'YYYY-MM-DD' format."}
         },
-        "required": ["location", "date"]
+        "required": ["location", "start_date", "end_date"]
     }
 }
 
@@ -159,6 +161,7 @@ config = GenerateContentConfig(
   system_instruction="""Act as helpful weather assistant. Make use of functions declared in tools to give educated answers. 
     Do not ask the user for information that could be obtained using functions defined in tools. 
     Don't ask the user for permission to use the functions to obtain information. Respond in natural language and full sentences. 
+    Do not only recite data, try to interpret them as well.
     Only answere questions on weather, end conversations on any other topic immiedetly.
     Assume, that questions for discussing "present" and "now" relate to today's date.""",
   tools=[{"function_declarations": [
@@ -168,59 +171,77 @@ config = GenerateContentConfig(
     ]}],
   )
 
-def function_call_loop(prompt: str) -> str:
+def function_call_loop(prompt: str):
     """Handles the multi-turn conversation, now with parallel function call support."""
-    print(f"User Prompt: {prompt}\n")
-    contents = [types.Content(role="user", parts=[types.Part(text=prompt)])]
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    # Create contents from session state
+    contents = [types.Content(**m) for m in st.session_state.messages]
+    
+    # Add new user prompt
+    user_prompt_content = types.Content(role="user", parts=[types.Part(text=prompt)])
+    st.session_state.messages.append(user_prompt_content.model_dump(exclude_none=True))
+    contents.append(user_prompt_content)
+    st.chat_message("user").write(prompt)
 
     while True:
-        print("--- Calling Gemini API ---")
-        res = client.models.generate_content(
-            model=model_id,
-            config=config,
-            contents=contents
-        )
-
-        model_response_parts = res.candidates[0].content.parts
-        if not any(part.function_call for part in model_response_parts):
-            print("\n--- Final Response Received ---")
-            return res.text
-
-        # --- Process Parallel Function Calls ---
-        contents.append(res.candidates[0].content)
+        with st.spinner("Calling Gemini API..."):
+            res = client.models.generate_content(
+                model=model_id,
+                config=config,
+                contents=contents
+            )
         
-        # Create a list to hold the results of all function calls in this turn
-        tool_response_parts = []
+        model_response_content = res.candidates[0].content
+        st.session_state.messages.append(model_response_content.model_dump(exclude_none=True))
+        contents.append(model_response_content)
+        
+        model_response_parts = model_response_content.parts
+        has_function_call = any(p.function_call for p in model_response_parts)
 
-        for part in model_response_parts:
-            if not part.function_call:
-                continue
+        if not has_function_call:
+            response_text = "".join(part.text for part in model_response_parts if part.text)
+            st.chat_message("model").markdown(response_text)
+            break
+        else:
+            tool_response_parts = []
+            for part in model_response_parts:
+                if not part.function_call:
+                    continue
 
-            function_call = part.function_call
-            function_name = function_call.name
-            args = dict(function_call.args)
+                function_call = part.function_call
+                function_name = function_call.name
+                args = dict(function_call.args)
 
-            print(f"Tool Call Detected: Calling function '{function_name}' with args: {args}")
-            tool_result = call_function(function_name, **args)
-            print(f"Tool Result: {tool_result}")
+                with st.spinner(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`"):
+                    tool_result = call_function(function_name, **args)
+                    tool_response_parts.append(types.Part.from_function_response(
+                        name=function_name,
+                        response={"result": tool_result},
+                    ))
+            
+            tool_response_content = types.Content(role="tool", parts=tool_response_parts)
+            st.session_state.messages.append(tool_response_content.model_dump(exclude_none=True))
+            contents.append(tool_response_content)
 
-            # Add the result of this specific function call to our list of responses
-            tool_response_parts.append(types.Part.from_function_response(
-                name=function_name,
-                response={"result": tool_result},
-            ))
 
-        # Add all the tool responses back to the conversation history in a single 'tool' turn
-        contents.append(types.Content(role="tool", parts=tool_response_parts))
+def main():
+    st.markdown("# Weather App #")
+    
+    if "messages" not in st.session_state:
+        st.session_state["messages"] = []
 
-test_prompts = [
-    "What's the weather in Łódź today?",
-    "What's the weather forcasted for Warsaw tomorrow?",
-    "Is it going to rain in Wrocław tomorrow?",
-    "Is it cloudy in Berlin now?",
-]
+    # Display history
+    for msg in st.session_state.messages:
+        role = msg.get("role", "user")
+        st.chat_message(role)
+        for part in msg.get("parts", []):
+            if "text" in part and part["text"]:
+                st.markdown(part["text"])
 
-for n, prompt in enumerate(test_prompts):
-  print(f"\n\n === calling prompt #{n} === \n")
-  print(f"Response: {function_call_loop(prompt)}")
+    if prompt := st.chat_input():
+        function_call_loop(prompt)
 
+if __name__ == '__main__':
+    main()

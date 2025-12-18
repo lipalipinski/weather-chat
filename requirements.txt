@@ -1,4 +1,8 @@
 google-generativeai
-google-genai>=1.0.0 
-geopy 
+geopy
 requests
+streamlit
+openmeteo-requests
+requests-cache
+retry-requests
+pandas
