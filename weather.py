@@ -36,8 +36,8 @@ def get_weather_forecast(location, start_date, end_date):
           params = {
             "latitude": location_data.latitude,
             "longitude": location_data.longitude,
-            "daily": ["temperature_2m_max", "temperature_2m_min", "rain_sum"],
-            "hourly": ["temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "visibility", "cloud_cover"],
+            "daily": ["temperature_2m_max", "temperature_2m_min", "rain_sum", "snowfall_sum"],
+            "hourly": ["temperature_2m", "precipitation_probability", "precipitation", "wind_speed_10m", "visibility", "cloud_cover", "snowfall", "snow_depth", "showers", "visibility", "is_day"],
             "start_date": start_date,
             "end_date": end_date,
           }
@@ -54,6 +54,11 @@ def get_weather_forecast(location, start_date, end_date):
           hourly_wind_speed_10m = hourly.Variables(3).ValuesAsNumpy().round(1)
           hourly_visibility = hourly.Variables(4).ValuesAsNumpy()
           hourly_cloud_cover = hourly.Variables(5).ValuesAsNumpy()
+          hourly_snowfall = hourly.Variables(6).ValuesAsNumpy().round(1)
+          hourly_snow_depth = hourly.Variables(7).ValuesAsNumpy().round(1)
+          hourly_showers = hourly.Variables(8).ValuesAsNumpy()
+          hourly_visibility = hourly.Variables(9).ValuesAsNumpy()
+          hourly_is_day = hourly.Variables(10).ValuesAsNumpy()
 
           hourly_data = {"date": pd.date_range(
             start = pd.to_datetime(hourly.Time(), unit = "s", utc = True),
@@ -68,6 +73,12 @@ def get_weather_forecast(location, start_date, end_date):
           hourly_data["wind_speed_10m"] = hourly_wind_speed_10m
           hourly_data["visibility"] = hourly_visibility
           hourly_data["cloud_cover"] = hourly_cloud_cover
+          hourly_data["snowfall"] = hourly_snowfall
+          hourly_data["snow_depth"] = hourly_snow_depth
+          hourly_data["showers"] = hourly_showers
+          hourly_data["visibility"] = hourly_visibility
+          hourly_data["is_day"] = hourly_is_day
+
 
           hourly_dataframe = pd.DataFrame(data = hourly_data)
 
@@ -76,6 +87,8 @@ def get_weather_forecast(location, start_date, end_date):
           daily_temperature_2m_max = daily.Variables(0).ValuesAsNumpy().round(1)
           daily_temperature_2m_min = daily.Variables(1).ValuesAsNumpy().round(1)
           daily_rain_sum = daily.Variables(2).ValuesAsNumpy().round(1)
+          daily_snowfall_sum = daily.Variables(3).ValuesAsNumpy().round(1)
+
 
           daily_data = {"date": pd.date_range(
             start = pd.to_datetime(daily.Time(), unit = "s", utc = True),
@@ -87,6 +100,7 @@ def get_weather_forecast(location, start_date, end_date):
           daily_data["temperature_2m_max"] = daily_temperature_2m_max
           daily_data["temperature_2m_min"] = daily_temperature_2m_min
           daily_data["rain_sum"] = daily_rain_sum
+          daily_data["snowfall_sum"] = daily_snowfall_sum
 
           daily_dataframe = pd.DataFrame(data = daily_data)
           return {"Daily data csv:": daily_dataframe.to_csv(), "Hourly data csv:": hourly_dataframe.to_csv()}
@@ -113,7 +127,7 @@ def calculate_date_offset(base_date, days=0, weeks=0):
 # --- Function Declarations for the Model ---
 weather_function = {
     "name": "get_weather_forecast",
-    "description": "Retrieves the weather forecast for a given location and a timeframe defined by start_date and end_date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover.",
+    "description": "Retrieves the weather forecast for a given location and a timeframe defined by start_date and end_date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover,snowfall,snow_depth,showers,visibility,is_day.",
     "parameters": {
         "type": "object",
         "properties": {
@@ -145,7 +159,7 @@ date_offset_function = {
     }
 }
 
-# --- Updated Function Mapping ---
+# --- Function Mapping ---
 functions = {
     "get_weather_forecast": get_weather_forecast,
     "get_current_date": get_current_date,
@@ -171,7 +185,7 @@ config = GenerateContentConfig(
   )
 
 def function_call_loop(prompt: str, chat_container, status_container):
-    """Handles the multi-turn conversation, now with parallel function call support."""
+    """Handles the multi-turn conversation"""
     if "messages" not in st.session_state:
         st.session_state.messages = []
 
@@ -232,7 +246,7 @@ def function_call_loop(prompt: str, chat_container, status_container):
 def main():
     st.markdown("# Weather App #")
     
-    col1, col2 = st.columns([2, 1])
+    col1, col2 = st.columns([3, 1])
 
     with col1:
         if "messages" not in st.session_state:
@@ -259,7 +273,11 @@ def main():
                 with st.chat_message(display_role):
                     st.markdown(display_text)
 
-    if prompt := st.chat_input():
+    with col2:
+        st.markdown("Tools in use:")
+
+    prompt = st.chat_input()
+    if prompt:
         function_call_loop(prompt, col1, col2)
 
 if __name__ == '__main__':
