@@ -227,13 +227,11 @@ def handle_conversation_turn(prompt: str, chat_container, status_container):
         st.chat_message("user").write(prompt)
 
     while True:
-        #with status_container.status("Calling Gemini API...", expanded=True) as status:
         res = client.models.generate_content(
             model=model_id,
             config=config,
             contents=contents
         )
-        #    status.update(label="API call successful.", state="complete")
         
         model_response_content = res.candidates[0].content
         st.session_state.messages.append(model_response_content.model_dump(exclude_none=True))
@@ -257,13 +255,21 @@ def handle_conversation_turn(prompt: str, chat_container, status_container):
                 function_name = function_call.name
                 args = dict(function_call.args)
 
-                with status_container.status(f"Executing tool: `{function_name}({', '.join(f'{k}={v}' for k, v in args.items())})`", expanded=True) as status:
+                with status_container.status(f"Executing tool: `{function_name}`", expanded=True) as status:
+                    status.write("Arguments:")
+                    status.json(args)
                     tool_result = call_function(function_name, **args)
+                    status.write("Result:")
+                    if isinstance(tool_result, dict):
+                        status.json(tool_result)
+                    else:
+                        status.write(tool_result)
+                    
                     tool_response_parts.append(types.Part.from_function_response(
                         name=function_name,
                         response={"result": tool_result},
                     ))
-                    status.update(label=f"Tool `{function_name}` executed.", state="complete")
+                    status.update(label=f"Tool `{function_name}` executed.", state="complete", expanded=False)
             
             tool_response_content = types.Content(role="tool", parts=tool_response_parts)
             st.session_state.messages.append(tool_response_content.model_dump(exclude_none=True))
