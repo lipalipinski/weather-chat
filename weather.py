@@ -184,7 +184,34 @@ config = GenerateContentConfig(
     ]}],
   )
 
-def function_call_loop(prompt: str, chat_container, status_container):
+def display_chat_history(container):
+    """Displays the chat history from session state."""
+    with container:
+        if "messages" not in st.session_state:
+            st.session_state["messages"] = []
+
+        # Display history
+        for msg in st.session_state.messages:
+            role = msg.get("role", "user")
+            if role == "tool":
+                continue # Don't display tool messages
+
+            display_role = "assistant"
+            if role == "user":
+                display_role = "user"
+                
+            display_text = ""
+            for part in msg.get("parts", []):
+                if "text" in part and part["text"]:
+                    display_text += part["text"] + "\n"
+            
+            display_text = display_text.strip()
+            
+            if display_text:
+                with st.chat_message(display_role):
+                    st.markdown(display_text)
+
+def handle_conversation_turn(prompt: str, chat_container, status_container):
     """Handles the multi-turn conversation"""
     if "messages" not in st.session_state:
         st.session_state.messages = []
@@ -246,39 +273,17 @@ def function_call_loop(prompt: str, chat_container, status_container):
 def main():
     st.markdown("# Weather App #")
     
-    col1, col2 = st.columns([3, 1])
+    chat_container = st.container()
+    tool_status_container = st.sidebar.container()
 
-    with col1:
-        if "messages" not in st.session_state:
-            st.session_state["messages"] = []
+    with tool_status_container:
+        st.markdown("## Tools Status")
 
-        # Display history
-        for msg in st.session_state.messages:
-            role = msg.get("role", "user")
-            if role == "tool":
-                continue # Don't display tool messages
-
-            display_role = "assistant"
-            if role == "user":
-                display_role = "user"
-                
-            display_text = ""
-            for part in msg.get("parts", []):
-                if "text" in part and part["text"]:
-                    display_text += part["text"] + "\n"
-            
-            display_text = display_text.strip()
-            
-            if display_text:
-                with st.chat_message(display_role):
-                    st.markdown(display_text)
-
-    with col2:
-        st.markdown("Tools in use:")
+    display_chat_history(chat_container)
 
     prompt = st.chat_input()
     if prompt:
-        function_call_loop(prompt, col1, col2)
+        handle_conversation_turn(prompt, chat_container, tool_status_container)
 
 if __name__ == '__main__':
     main()
