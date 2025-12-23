@@ -227,13 +227,13 @@ def handle_conversation_turn(prompt: str, chat_container, status_container):
         st.chat_message("user").write(prompt)
 
     while True:
-        with status_container.status("Calling Gemini API...", expanded=True) as status:
-            res = client.models.generate_content(
-                model=model_id,
-                config=config,
-                contents=contents
-            )
-            status.update(label="API call successful.", state="complete")
+        #with status_container.status("Calling Gemini API...", expanded=True) as status:
+        res = client.models.generate_content(
+            model=model_id,
+            config=config,
+            contents=contents
+        )
+        #    status.update(label="API call successful.", state="complete")
         
         model_response_content = res.candidates[0].content
         st.session_state.messages.append(model_response_content.model_dump(exclude_none=True))
