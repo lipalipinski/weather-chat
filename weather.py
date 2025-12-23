@@ -277,12 +277,42 @@ def handle_conversation_turn(prompt: str, chat_container, status_container):
 
 
 def main():
-    st.markdown("# Weather App #")
-    
+    st.markdown(
+        """
+        <style>
+        div.block-container {
+            padding-top: 0rem;
+        }
+        .title-banner {
+            background-image: linear-gradient(to right, #6a11cb 0%, #2575fc 100%);
+            padding: 0 0;
+            margin-bottom: 0rem;
+            /* Negative margins to break out of the centered container */
+            position: relative;
+            left: 50%;
+            right: 50%;
+            margin-left: -50vw;
+            margin-right: -50vw;
+            width: 100vw;
+        }
+        .title-banner h1 {
+            text-align: center; /* Center the title text */
+            color: white;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True
+    )
+
+
     chat_container = st.container()
     tool_status_container = st.sidebar.container()
 
     with tool_status_container:
+        st.markdown(
+            '<div class="title-banner"><h1>🌦️ Weather App</h1></div>',
+            unsafe_allow_html=True
+        )
         st.markdown("## Tools Status")
 
     display_chat_history(chat_container)
