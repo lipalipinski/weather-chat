@@ -127,7 +127,7 @@ def calculate_date_offset(base_date, days=0, weeks=0):
 # --- Function Declarations for the Model ---
 weather_function = {
     "name": "get_weather_forecast",
-    "description": "Retrieves the weather forecast for a given location and a timeframe defined by start_date and end_date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum,snowfall_sum and hourly temperature_2m,precipitation_probability,precipitation,wind_speed_10m,visibility,cloud_cover,snowfall,snow_depth,showers,visibility,is_day.",
+    "description": "Retrieves the weather forecast for a given location and a timeframe defined by start_date and end_date. Returns csv data daily temperature_2m_max,temperature_2m_min,rain_sum[mm],snowfall_sum[cm] and hourly temperature_2m,precipitation_probability,precipitation[mm],wind_speed_10m[km/h],cloud_cover,snowfall[cm],snow_depth[m],showers[mm],visibility[m],is_day.",
     "parameters": {
         "type": "object",
         "properties": {
