@@ -69,14 +69,14 @@ def get_weather_forecast(location, start_date, end_date):
 
           hourly_data["temperature_2m"] = hourly_temperature_2m
           hourly_data["precipitation_probability"] = hourly_precipitation_probability
-          hourly_data["precipitation"] = hourly_precipitation
-          hourly_data["wind_speed_10m"] = hourly_wind_speed_10m
-          hourly_data["visibility"] = hourly_visibility
+          hourly_data["precipitation[mm]"] = hourly_precipitation
+          hourly_data["wind_speed_10m[km/h]"] = hourly_wind_speed_10m
+          hourly_data["visibility[m]"] = hourly_visibility
           hourly_data["cloud_cover"] = hourly_cloud_cover
-          hourly_data["snowfall"] = hourly_snowfall
-          hourly_data["snow_depth"] = hourly_snow_depth
-          hourly_data["showers"] = hourly_showers
-          hourly_data["visibility"] = hourly_visibility
+          hourly_data["snowfall[cm]"] = hourly_snowfall
+          hourly_data["snow_depth[m]"] = hourly_snow_depth
+          hourly_data["showers[mm]"] = hourly_showers
+          hourly_data["visibility[m]"] = hourly_visibility
           hourly_data["is_day"] = hourly_is_day
 
 
@@ -99,8 +99,8 @@ def get_weather_forecast(location, start_date, end_date):
 
           daily_data["temperature_2m_max"] = daily_temperature_2m_max
           daily_data["temperature_2m_min"] = daily_temperature_2m_min
-          daily_data["rain_sum"] = daily_rain_sum
-          daily_data["snowfall_sum"] = daily_snowfall_sum
+          daily_data["rain_sum[mm]"] = daily_rain_sum
+          daily_data["snowfall_sum[cm]"] = daily_snowfall_sum
 
           daily_dataframe = pd.DataFrame(data = daily_data)
           return {"Daily data csv:": daily_dataframe.to_csv(), "Hourly data csv:": hourly_dataframe.to_csv()}
@@ -280,11 +280,11 @@ def main():
     st.markdown(
         """
         <style>
-        div.block-container {
-            padding-top: 0rem;
-        }
         .title-banner {
-            background-image: linear-gradient(to right, #6a11cb 0%, #2575fc 100%);
+            background: #020024;
+            background: linear-gradient(90deg,rgba(2, 0, 36, 1) 0%, 
+                                            rgba(9, 9, 121, 1) 30%, 
+                                            rgba(0, 212, 255, 1) 100%);
             padding: 0 0;
             margin-bottom: 0rem;
             /* Negative margins to break out of the centered container */
@@ -296,8 +296,13 @@ def main():
             width: 100vw;
         }
         .title-banner h1 {
-            text-align: center; /* Center the title text */
+            text-align: center; 
             color: white;
+        }
+        .title-banner h4 {
+            text-align: center;
+            color:white;
+            margin-top:-0.75rem;
         }
         </style>
         """,
@@ -310,7 +315,12 @@ def main():
 
     with tool_status_container:
         st.markdown(
-            '<div class="title-banner"><h1>🌦️ Weather App</h1></div>',
+            """
+            <div class="title-banner">
+                <h1>🌦️ Weather App</h1>
+                <h4 >Talk to your weather!</h4>
+            </div>
+            """,
             unsafe_allow_html=True
         )
         st.markdown("## Tools Status")
